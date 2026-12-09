@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#141414">
+<title>FP-90 Looper</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: praktisch instrument naast de piano, goed leesbaar op afstand
+   IDEA: het paneel van een stagepiano: zwart, wit, één rood opname-lampje
+   PICTURE: grote statusweergave met loopbalk en tellen; daaronder de lagen
+   COLOUR and TYPE: zwart #141414 / wit, rood #e0322b alleen voor opnemen; Inter Tight + Inter
+   LAYOUT: één kolom, telefoon eerst, max 720px */
+:root{color-scheme:light dark;--bg:light-dark(#f6f5f2,#0f0f0f);--card:light-dark(#fff,#1b1b1b);--ink:light-dark(#141414,#f2f2f2);--mute:light-dark(#666,#a5a5a5);--line:light-dark(#e2e0da,#2c2c2c);--red:#e0322b;--ok:light-dark(#1f7a3a,#5fd07f);--amb:light-dark(#b26b00,#f0b44c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Inter Tight",Inter,sans-serif;margin:0;line-height:1.1}
+.wrap{max-width:720px;margin:0 auto;padding:0 14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:12px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 16px Inter,sans-serif;cursor:pointer}
+.btn:disabled{opacity:.45}
+select,input[type=number]{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 10px;font-size:16px;max-width:100%}
+.btn:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.small{font-size:13px;color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.keys{height:18px;background:repeating-linear-gradient(90deg,#141414 0 2px,#fafafa 2px 24px)}
+header{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:16px 0 4px}
+header h1{font-size:26px}
+.led{width:12px;height:12px;border-radius:50%;background:#888;flex:none}
+.led.on{background:var(--ok);box-shadow:0 0 8px var(--ok)}.led.err{background:var(--red)}
+#constat{font-weight:600;font-size:14px}
+</style>
+<div class="keys" aria-hidden="true"></div>
+<div class="wrap">
+<header>
+  <h1>FP-90 Looper</h1>
+  <div class="row"><span class="led" id="led"></span><span id="constat">Niet verbonden</span></div>
+</header>
+<section class="card" id="concard">
+  <div class="row">
+    <button class="btn" id="connect" style="background:var(--ink);color:var(--bg)">Verbind met piano</button>
+    <select id="out" aria-label="MIDI-uitgang" style="flex:1"><option>—</option></select>
+  </div>
+  <p class="small" style="margin:8px 0 0">Bluetooth: koppel eerst "FP-90" in MIDI BLE Connect en sluit de Roland Piano-app.</p>
+</section>
+</div>
+
+<style>
+.stage{background:#141414;color:#f4f4f4;border-radius:16px;padding:18px;margin-top:12px}
+#state{font:700 clamp(30px,9vw,48px)/1.05 "Inter Tight",sans-serif}
+#sub{color:#bdbdbd;margin-top:4px;min-height:24px}
+.stage.rec{background:var(--red)}.stage.rec #sub{color:#ffe1df}
+.stage.armed{background:#3a2a00}
+.bar{position:relative;height:16px;background:#ffffff22;border-radius:8px;margin-top:16px;overflow:hidden}
+#fill{position:absolute;inset:0 auto 0 0;width:0;background:#fff;border-radius:8px}
+.beats{display:flex;gap:6px;margin-top:10px}
+.beats span{flex:1;height:10px;border-radius:5px;background:#ffffff26}
+.beats span.on{background:#fff}
+.beats span.one.on{background:#ffd34d}
+.big{width:100%;min-height:72px;margin-top:16px;border-radius:14px;border:0;font:700 22px "Inter Tight",sans-serif;background:#fff;color:#141414;cursor:pointer}
+.stage.rec .big{background:#141414;color:#fff}
+.tbtns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.tbtns .btn{background:#ffffff1a;color:#fff;border-color:#ffffff33}
+</style>
+<div class="wrap">
+<section class="stage" id="stage" aria-live="polite">
+  <div id="state">Klaar</div>
+  <div id="sub">Kies een tempo en instrument, en start de eerste laag.</div>
+  <div class="bar"><div id="fill"></div></div>
+  <div class="beats" id="beats"></div>
+  <button class="big" id="cmd">● Eerste laag opnemen</button>
+  <div class="tbtns">
+    <button class="btn" id="play">▶ Afspelen</button>
+    <button class="btn" id="stop">■ Stop</button>
+  </div>
+  <p style="margin:10px 0 0;font-size:13px;color:#bdbdbd">Pedaal twee keer snel intrappen werkt als deze grote knop.</p>
+</section>
+</div>
+
+<style>
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+.grid label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute)}
+.grid .full{grid-column:1/-1}
+.grid input[type=range]{accent-color:var(--red);height:36px}
+.chk{flex-direction:row!important;align-items:center;gap:10px!important;font-size:15px!important;color:var(--ink)!important;min-height:44px}
+.chk input{width:22px;height:22px;accent-color:var(--red)}
+details summary{cursor:pointer;font-weight:600;min-height:32px}
+</style>
+<div class="wrap">
+<section class="card">
+  <div class="grid">
+    <label>Tempo (bpm)<input type="number" id="bpm" min="40" max="220" value="90" inputmode="numeric"></label>
+    <label>Lengte<select id="bars"><option value="1">1 maat</option><option value="2" selected>2 maten</option><option value="4">4 maten</option><option value="8">8 maten</option></select></label>
+    <label class="full">Instrument volgende laag<select id="next"></select></label>
+    <label>Metronoom<select id="metro"><option value="rec" selected>Bij opnemen</option><option value="always">Altijd</option><option value="off">Uit</option></select></label>
+    <label>Kwantiseren<select id="quant"><option value="0">Uit</option><option value="2">Achtsten</option><option value="4" selected>Zestienden</option></select></label>
+    <label class="chk full"><input type="checkbox" id="monitor" checked>Tijdens opnemen meeluisteren in het laaginstrument</label>
+  </div>
+  <details style="margin-top:8px">
+    <summary>Fijnafstelling</summary>
+    <div class="grid" style="margin-top:8px">
+      <label class="full">Vertragingscorrectie: <span id="latv">25 ms</span><input type="range" id="lat" min="0" max="120" value="25"></label>
+      <label class="full">Dubbel trappen binnen: <span id="dtv">400 ms</span><input type="range" id="dt" min="200" max="700" step="25" value="400"></label>
+      <label class="chk full"><input type="checkbox" id="pedcmd" checked>Pedaal dubbel trappen = grote knop</label>
+      <label class="chk full"><input type="checkbox" id="lowkey">Laagste toets (A0) = grote knop</label>
+    </div>
+  </details>
+</section>
+</div>
+
+<style>
+.layer{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:8px 10px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.layer:first-child{border-top:0}
+.num{font:700 15px "Inter Tight",sans-serif;width:32px;height:32px;border-radius:8px;background:var(--ink);color:var(--bg);display:grid;place-items:center}
+.layer select{width:100%}
+.layer .ib{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:18px;cursor:pointer}
+.layer .ib.muted{background:var(--amb);color:#fff;border-color:var(--amb)}
+.layer input[type=range]{grid-column:2/-1;accent-color:var(--red);height:32px}
+.layer .meta{grid-column:2/-1;font-size:13px;color:var(--mute);margin-top:-6px}
+#empty{color:var(--mute);margin:6px 0 0}
+</style>
+<div class="wrap">
+<section class="card">
+  <h2 style="font-size:20px">Lagen</h2>
+  <div id="layers"></div>
+  <p id="empty">Nog geen lagen. Neem de eerste op met de grote knop.</p>
+  <div class="row" style="margin-top:12px">
+    <button class="btn" id="undo">↶ Laatste laag weg</button>
+    <button class="btn" id="exp">Opslaan als .mid</button>
+    <button class="btn" id="clear">Alles wissen</button>
+  </div>
+  <p class="small" id="msg" style="margin:8px 0 0"></p>
+</section>
+<p class="small" style="margin:12px 0 40px">Kanaal 4 speelt de klank die op de FP-90 zelf staat. Andere instrumenten komen uit de GM2-klanken van de piano. Je sessie blijft bewaard in deze browser.</p>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const INST=[
+ ["piano","Pianoklank van de FP-90 (K4)"],["drums","Drums (K10)"],
+ ["0","Piano (GM)"],["4","E-piano, Rhodes-achtig"],["5","E-piano FM, DX7-achtig"],["11","Vibrafoon"],["16","Orgel"],["19","Kerkorgel"],
+ ["24","Nylon gitaar"],["25","Staalsnarige gitaar"],["32","Akoestische bas"],["33","Elektrische bas"],["38","Synth bas"],
+ ["48","Strijkers"],["49","Langzame strijkers"],["45","Pizzicato"],["52","Koor"],["56","Trompet"],["61","Koperblazers"],
+ ["65","Altsax"],["73","Fluit"],["88","Synth pad"],["9","Klokkenspel"]];
+const iname=k=>(INST.find(i=>i[0]===k)||["","?"])[1];
+const POOL=[1,2,3,5,6,7,8,9,11,12,13,14,15,16];
+const W=150; // ms: noten net vóór de tel horen nog bij de opname
+// ---- state ----
+let access=null,out=null,layers=[],nextId=1;
+let st="idle",t0=0,recCycle=0,schedUntil=0,inbuf=[],lastPress=0,pedalDown=false,wake=null;
+const S={bpm:90,bars:2,next:"piano",metro:"rec",quant:4,monitor:true,lat:25,dt:400,pedcmd:true,lowkey:false};
+const beatMs=()=>60000/S.bpm, loopMs=()=>S.bars*4*beatMs();
+// ---- MIDI out ----
+const send=(d,ts)=>{if(!out)return;try{ts?out.send(d,ts):out.send(d)}catch(e){}};
+const chOf=l=>l.inst==="piano"?4:l.inst==="drums"?10:l.ch;
+function prog(l){const c=chOf(l)-1;
+ if(l.inst==="drums"){send([0xB0|c,0,120]);send([0xB0|c,32,0]);send([0xC0|c,0])}
+ else if(l.inst!=="piano"){send([0xB0|c,0,121]);send([0xB0|c,32,0]);send([0xC0|c,+l.inst])}
+ send([0xB0|c,7,l.vol])}
+function silence(){for(let c=0;c<16;c++){send([0xB0|c,64,0]);send([0xB0|c,123,0])}}
+function freeCh(){const used=layers.map(l=>l.ch);return POOL.find(c=>!used.includes(c))||16}
+// ---- scheduler ----
+function sendEv(l,e,ts){const c=chOf(l)-1;send([e[1]|c,e[2],e[3]],ts)}
+function schedLayer(l,from,to){if(l.mute)return;const L=loopMs();
+ for(let c=Math.floor((from-t0)/L);c<=Math.floor((to-t0)/L);c++){if(c<0)continue;
+  for(const e of l.ev){const a=t0+c*L+e[0];if(a>=from&&a<to)sendEv(l,e,a)}}}
+function metroOn(c){return S.metro==="always"||(S.metro==="rec"&&(st==="rec"||st==="armed"||st==="countin"))}
+function schedMetro(from,to){const b=beatMs(),n=S.bars*4;
+ for(let k=Math.ceil((from-t0)/b);k*b+t0<to;k++){const a=t0+k*b;if(a<from)continue;
+  const cyc=Math.floor(k/n);if(!metroOn(cyc))continue;const first=((k%n)+n)%n%4===0;
+  send([0x99,first?34:33,first?110:85],a);send([0x89,first?34:33,0],a+60)}}
+function tick(){
+ if(st==="idle")return;const now=performance.now(),L=loopMs();
+ if(st==="countin"&&now>=t0)st="rec";
+ const cur=Math.floor((now-t0)/L);
+ if(st==="armed"&&cur>=recCycle)st="rec";
+ if(st==="rec"&&now>=t0+recCycle*L+L-W+40)finalize();
+ const to=now+120;
+ if(schedUntil<to){const from=Math.max(schedUntil,now-5);for(const l of layers)schedLayer(l,from,to);schedMetro(from,to);schedUntil=to}
+}
+setInterval(tick,25);
+// ---- recording ----
+function startFirst(){const now=performance.now();t0=now+250+4*beatMs();recCycle=0;st="countin";schedUntil=now;inbuf=[];
+ layers.forEach(prog);if(S.next!=="piano")prog(pending());keepAwake()}
+function pending(){return {inst:S.next,ch:freeCh(),vol:100}}
+let pend=null;
+function arm(){pend=pending();prog(pend);const now=performance.now();recCycle=Math.floor((now-t0)/loopMs())+1;st="armed";inbuf=[]}
+function finalize(){const L=loopMs(),ws=t0+recCycle*L-W,we=ws+L;
+ const ev=[],open={};let ped=false;
+ for(const e of inbuf){if(e[0]<ws||e[0]>=we)continue;const rel=((e[0]-ws-W)%L+L)%L;// ws..we -> -W..L-W, cyclisch
+  const[,ty,a,b]=e;
+  if(ty===0x90&&b>0){open[a]=ev.length;ev.push([rel,0x90,a,b])}
+  else if(ty===0x80||(ty===0x90&&b===0)){if(open[a]!==undefined){ev.push([rel,0x80,a,0]);delete open[a]}}
+  else if(ty===0xB0){ev.push([rel,0xB0,a,b]);if(a===64)ped=b>=64}}
+ for(const a in open)ev.push([(L-W-1+L)%L,0x80,+a,0]);
+ if(ped)ev.push([L-W-1,0xB0,64,0]);
+ quantize(ev,L);ev.sort((x,y)=>x[0]-y[0]||(x[1]===0x80?-1:1));
+ const p=pend||pending();pend=null;
+ if(ev.some(e=>e[1]===0x90)){const l={id:nextId++,inst:p.inst,ch:p.ch,vol:p.vol,mute:false,ev};layers.push(l);prog(l);
+  schedLayer(l,t0+(recCycle+1)*L-1,schedUntil);msg("")}
+ else msg("Geen noten opgenomen in die ronde.");
+ st=layers.length?"play":"idle";inbuf=[];save();render()}
+function quantize(ev,L){const q=+S.quant;if(!q)return;const g=beatMs()/q;const on={};
+ for(const e of ev){if(e[1]===0x90){const nt=Math.round(e[0]/g)*g%L;let d=nt-e[0];if(d<-L/2)d+=L;if(d>L/2)d-=L;on[e[2]]=d;e[0]=nt}
+  else if(e[1]===0x80&&on[e[2]]!==undefined){e[0]=((e[0]+on[e[2]])%L+L)%L;delete on[e[2]]}}}
+// ---- input ----
+function onMsg(m){const[s,a,b]=m.data,ty=s&0xF0;if(ty!==0x90&&ty!==0x80&&ty!==0xB0)return;
+ const t=m.timeStamp-S.lat;
+ if(ty===0xB0&&a===64){const down=b>=64;
+  if(down&&!pedalDown){if(S.pedcmd&&t-lastPress<S.dt){lastPress=0;dropPedal(t);command();pedalDown=down;return}lastPress=t}
+  pedalDown=down}
+ if(S.lowkey&&a===21&&(ty===0x90||ty===0x80)){if(ty===0x90&&b>0)command();return}
+ if(st==="rec"||st==="armed"||st==="countin"){inbuf.push([t,ty,a,b]);
+  const p=pend||{inst:S.next,ch:freeCh()};if(S.monitor&&p.inst!=="piano"&&(st==="rec"||st==="countin"))send([ty|(chOf(p)-1),a,b])}}
+function dropPedal(t){const lim=t-S.dt-50;inbuf=inbuf.filter(e=>!(e[1]===0xB0&&e[2]===64&&e[0]>=lim));}
+// ---- commands ----
+function command(){
+ if(!out){msg("Verbind eerst met de piano.");return}
+ if(st==="idle"&&!layers.length){pend=pending();startFirst()}
+ else if(st==="idle"){play(4*beatMs()+100);pend=pending();prog(pend);recCycle=0;inbuf=[];st="armed"}
+ else if(st==="play")arm();
+ else if(st==="armed"){st="play";pend=null;msg("Opname geannuleerd.")}
+ render()}
+function play(extra=0){if(!out||!layers.length)return;const now=performance.now();t0=now+150+extra;schedUntil=now;st="play";layers.forEach(prog);keepAwake();render()}
+function stop(){st="idle";pend=null;inbuf=[];if(out&&out.clear)try{out.clear()}catch(e){}silence();render()}
+$("cmd").onclick=command;$("play").onclick=()=>{if(st==="idle")play()};$("stop").onclick=stop;
+$("undo").onclick=()=>{const l=layers.pop();if(l)send([0xB0|(chOf(l)-1),123,0]);save();render()};
+$("clear").onclick=()=>{if(!layers.length)return;if($("clear").dataset.sure){stop();layers=[];save();render();delete $("clear").dataset.sure;$("clear").textContent="Alles wissen"}else{$("clear").dataset.sure=1;$("clear").textContent="Zeker? Tik nog eens"}};
+// ---- UI ----
+function msg(t){$("msg").textContent=t}
+$("beats").innerHTML=Array.from({length:32},(_,i)=>`<span class="${i%4===0?"one":""}"></span>`).join("");
+function render(){
+ const sg=$("stage");sg.className="stage"+(st==="rec"||st==="countin"?" rec":st==="armed"?" armed":"");
+ const lock=layers.length>0||st!=="idle";$("bpm").disabled=lock;$("bars").disabled=lock;
+ const n=layers.length+1;
+ $("cmd").textContent=st==="idle"&&!layers.length?"● Eerste laag opnemen":st==="armed"?"✕ Annuleer opname":st==="rec"||st==="countin"?"Bezig met opnemen…":`● Laag ${n} opnemen`;
+ $("cmd").disabled=st==="rec"||st==="countin";
+ $("play").disabled=st!=="idle"||!layers.length;
+ $("empty").style.display=layers.length?"none":"";
+ $("layers").innerHTML=layers.map((l,i)=>`<div class="layer" data-id="${l.id}">
+  <span class="num">${i+1}</span>
+  <select data-k="inst" aria-label="Instrument laag ${i+1}">${INST.map(([k,v])=>`<option value="${k}"${k===l.inst?" selected":""}>${esc(v)}</option>`).join("")}</select>
+  <button class="ib${l.mute?" muted":""}" data-k="mute" aria-label="Laag ${i+1} dempen" title="Dempen">${l.mute?"🔇":"🔊"}</button>
+  <button class="ib" data-k="del" aria-label="Laag ${i+1} wissen" title="Wissen">✕</button>
+  <input type="range" min="0" max="127" value="${l.vol}" data-k="vol" aria-label="Volume laag ${i+1}">
+  <div class="meta">${l.ev.filter(e=>e[1]===0x90).length} noten · kanaal ${chOf(l)}</div></div>`).join("");
+}
+function anim(){
+ const now=performance.now(),L=loopMs(),b=beatMs();let sub="",title="Klaar",pos=0,beat=-1;
+ if(st==="countin"){const left=Math.ceil((t0-now)/b);title="Aftellen "+Math.max(1,left);sub=`Daarna neem je laag 1 op: ${iname(S.next)}`;pos=0}
+ else if(st!=="idle"){const r=((now-t0)%L+L)%L;pos=r/L;beat=Math.floor(r/b);
+  if(st==="rec"){title=`● Opnemen laag ${layers.length+1}`;sub=iname((pend||{inst:S.next}).inst)}
+  else if(st==="armed"){const k=Math.ceil((t0+recCycle*L-now)/b);title=`Laag ${layers.length+1} start over ${k}`;sub=iname((pend||{inst:S.next}).inst)}
+  else {title="▶ Speelt";sub=`${layers.length} ${layers.length===1?"laag":"lagen"} · ${S.bpm} bpm`}}
+ else sub=layers.length?"Gestopt. Tik Afspelen of start een nieuwe laag.":"Kies een tempo en instrument, en start de eerste laag.";
+ $("state").textContent=title;$("sub").textContent=sub;$("fill").style.width=(pos*100)+"%";
+ const nb=S.bars*4;[...$("beats").children].forEach((s,i)=>{s.style.display=i<nb?"":"none";s.classList.toggle("on",i===beat)});
+ requestAnimationFrame(anim)}
+requestAnimationFrame(anim);
+$("layers").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const l=layers.find(x=>x.id==b.closest(".layer").dataset.id);
+ if(b.dataset.k==="mute"){l.mute=!l.mute;if(l.mute)send([0xB0|(chOf(l)-1),123,0]);else schedLayer(l,performance.now(),schedUntil)}
+ if(b.dataset.k==="del"){send([0xB0|(chOf(l)-1),123,0]);layers=layers.filter(x=>x!==l)}
+ save();render()});
+$("layers").addEventListener("change",e=>{const t=e.target;if(t.dataset.k!=="inst")return;const l=layers.find(x=>x.id==t.closest(".layer").dataset.id);
+ send([0xB0|(chOf(l)-1),123,0]);l.inst=t.value;prog(l);save();render()});
+$("layers").addEventListener("input",e=>{const t=e.target;if(t.dataset.k!=="vol")return;const l=layers.find(x=>x.id==t.closest(".layer").dataset.id);l.vol=+t.value;send([0xB0|(chOf(l)-1),7,l.vol]);save()});
+$("next").innerHTML=INST.map(([k,v])=>`<option value="${k}">${esc(v)}</option>`).join("");
+function bindSet(){
+ const num=(id,k)=>$(id).onchange=e=>{S[k]=Math.min(+e.target.max||1e9,Math.max(+e.target.min||0,+e.target.value||S[k]));e.target.value=S[k];save()};
+ num("bpm","bpm");
+ $("bars").onchange=e=>{S.bars=+e.target.value;save()};
+ $("next").onchange=e=>{S.next=e.target.value;save()};
+ $("metro").onchange=e=>{S.metro=e.target.value;save()};
+ $("quant").onchange=e=>{S.quant=+e.target.value;save()};
+ $("monitor").onchange=e=>{S.monitor=e.target.checked;save()};
+ $("pedcmd").onchange=e=>{S.pedcmd=e.target.checked;save()};
+ $("lowkey").onchange=e=>{S.lowkey=e.target.checked;save()};
+ $("lat").oninput=e=>{S.lat=+e.target.value;$("latv").textContent=S.lat+" ms";save()};
+ $("dt").oninput=e=>{S.dt=+e.target.value;$("dtv").textContent=S.dt+" ms";save()}}
+function applySet(){$("bpm").value=S.bpm;$("bars").value=S.bars;$("next").value=S.next;$("metro").value=S.metro;$("quant").value=S.quant;
+ $("monitor").checked=S.monitor;$("pedcmd").checked=S.pedcmd;$("lowkey").checked=S.lowkey;$("lat").value=S.lat;$("latv").textContent=S.lat+" ms";$("dt").value=S.dt;$("dtv").textContent=S.dt+" ms"}
+// ---- opslag ----
+function save(){try{localStorage.setItem("fp90looper",JSON.stringify({S,layers,nextId}))}catch(e){}}
+function load(){try{const d=JSON.parse(localStorage.getItem("fp90looper")||"null");if(d){Object.assign(S,d.S||{});layers=d.layers||[];nextId=d.nextId||layers.length+1}}catch(e){}}
+// ---- MIDI-export ----
+function vlq(n){const b=[n&127];while(n>>=7)b.unshift((n&127)|128);return b}
+function exportMid(){if(!layers.length){msg("Nog niets om op te slaan.");return}
+ const PPQ=480,tk=ms=>Math.round(ms/beatMs()*PPQ),L=loopMs();
+ const trk=evs=>{const d=[];let last=0;for(const[t,b]of evs){d.push(...vlq(Math.max(0,t-last)),...b);last=Math.max(last,t)}
+  d.push(0,0xFF,0x2F,0);return[0x4D,0x54,0x72,0x6B,d.length>>>24&255,d.length>>>16&255,d.length>>>8&255,d.length&255,...d]};
+ const us=Math.round(60000000/S.bpm);
+ const tracks=[trk([[0,[0xFF,0x51,3,us>>16&255,us>>8&255,us&255]],[0,[0xFF,0x58,4,4,2,24,8]],[tk(L),[0xFF,0x01,0]]])];
+ for(const l of layers){const c=chOf(l)-1,e=[];
+  if(l.inst==="drums")e.push([0,[0xB0|c,0,120]],[0,[0xC0|c,0]]);else if(l.inst!=="piano")e.push([0,[0xB0|c,0,121]],[0,[0xC0|c,+l.inst]]);
+  e.push([0,[0xB0|c,7,l.vol]]);
+  const seen={};for(const x of[...l.ev].sort((a,b)=>a[0]-b[0])){let t=x[0];if(x[1]===0x90)seen[x[2]]=1;else if(x[1]===0x80){if(!seen[x[2]])t=L-1;else delete seen[x[2]]}e.push([tk(t),[x[1]|c,x[2],x[3]]])}
+  e.sort((a,b)=>a[0]-b[0]);tracks.push(trk(e))}
+ const n=tracks.length,head=[0x4D,0x54,0x68,0x64,0,0,0,6,0,1,n>>8,n&255,PPQ>>8,PPQ&255];
+ const blob=new Blob([new Uint8Array([...head,...tracks.flat()])],{type:"audio/midi"});
+ const a=document.createElement("a");a.href=URL.createObjectURL(blob);
+ const d=new Date(),p=x=>String(x).padStart(2,"0");a.download=`loop ${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}${p(d.getMinutes())}.mid`;
+ document.body.appendChild(a);a.click();a.remove();msg("Opgeslagen in Downloads (één ronde van de loop).")}
+$("exp").onclick=exportMid;
+// ---- verbinden ----
+function fill(){const sel=$("out"),outs=[...access.outputs.values()];
+ sel.innerHTML=outs.length?outs.map(o=>`<option value="${esc(o.id)}">${esc(o.name)}</option>`).join(""):"<option>Geen MIDI-apparaat gevonden</option>";
+ const pref=outs.find(o=>out&&o.id===out.id)||outs.find(o=>/fp|roland/i.test(o.name))||outs[0];out=pref||null;if(pref)sel.value=pref.id;
+ for(const i of access.inputs.values())i.onmidimessage=onMsg;
+ $("led").className="led "+(out?"on":"err");$("constat").textContent=out?out.name:"Geen piano gevonden";
+ if(out)layers.forEach(prog)}
+$("out").onchange=e=>{out=access.outputs.get(e.target.value)||null;fill()};
+$("connect").onclick=async()=>{
+ if(!navigator.requestMIDIAccess){$("constat").textContent="Geen MIDI in deze browser, gebruik Chrome";$("led").className="led err";return}
+ try{access=await navigator.requestMIDIAccess();access.onstatechange=fill;fill();keepAwake()}
+ catch(e){$("constat").textContent="MIDI geblokkeerd ("+e.name+")";$("led").className="led err"}};
+async function keepAwake(){try{if(navigator.wakeLock&&!wake){wake=await navigator.wakeLock.request("screen");wake.addEventListener("release",()=>wake=null)}}catch(e){}}
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&st!=="idle")keepAwake()});
+load();applySet();bindSet();render();
+window.__looper={S,get layers(){return layers},set layers(v){layers=v},get st(){return st},finalize,quantize,exportMid,onMsg,command,get inbuf(){return inbuf},set out(v){out=v},setT0:(t,c)=>{t0=t;recCycle=c},setSt:s=>st=s,setPend:p=>pend=p};
+}
+</script>
+</body>
+</html>
