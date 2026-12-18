@@ -174,7 +174,7 @@ details summary{cursor:pointer;font-weight:600;min-height:32px}
     <label style="display:block;margin-top:10px;font-size:13px;color:var(--mute)">Tempo: <span id="ratev">100%</span> <span id="bpmv"></span>
       <input type="range" id="rate" min="40" max="150" step="5" value="100" style="width:100%;accent-color:var(--red);height:36px"></label>
     <div id="tracks" style="margin-top:4px"></div>
-    <p class="small" style="margin:8px 0 0"><b>D</b> = dempen, <b>S</b> = solo, <b>FP</b> = speel dit spoor met de klank die op de FP-90 staat (kanaal 4). Looper en begeleiding spelen niet tegelijk.</p>
+    <p class="small" style="margin:8px 0 0"><b>M</b> = mute, <b>S</b> = solo, <b>FP</b> = speel dit spoor met de klank die op de FP-90 staat (kanaal 4). Looper en begeleiding spelen niet tegelijk.</p>
   </div>
 </section>
 <p class="small" style="margin:12px 0 40px">Kanaal 4 speelt de klank die op de FP-90 zelf staat. Andere instrumenten komen uit de GM2-klanken van de piano. Je sessie blijft bewaard in deze browser.</p>
@@ -445,7 +445,7 @@ function renderSong(){
  $("splay").textContent=SG.playing?"⏸ Pauze":"▶ Speel";$("srep").checked=SG.rep;
  $("tracks").innerHTML=SG.parts.map((P,i)=>`<div class="trk" data-i="${i}">
   <div class="tn">${esc(P.name)}</div>
-  <button class="tb mu${P.mute?" on":""}" data-k="mute" aria-label="Dempen ${esc(P.name)}">D</button>
+  <button class="tb mu${P.mute?" on":""}" data-k="mute" aria-label="Mute ${esc(P.name)}">M</button>
   <button class="tb${P.solo?" on":""}" data-k="solo" aria-label="Solo ${esc(P.name)}">S</button>
   <button class="tb${P.fp?" on":""}" data-k="fp" aria-label="FP-90-klank voor ${esc(P.name)}"${P.ch===9?" disabled":""}>FP</button>
   <div class="ti">${esc(P.inst)} · ${P.notes} noten · kanaal ${P.ch+1}${pch(P)!==P.ch?" → "+(pch(P)+1):""}</div></div>`).join("")}
