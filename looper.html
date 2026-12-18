@@ -139,6 +139,44 @@ details summary{cursor:pointer;font-weight:600;min-height:32px}
   </div>
   <p class="small" id="msg" style="margin:8px 0 0"></p>
 </section>
+</div>
+
+<style>
+.song-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+#songname{font-weight:600;overflow-wrap:anywhere}
+.filebtn{position:relative;overflow:hidden}
+.filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:0}
+.pos{display:flex;align-items:center;gap:10px;margin-top:10px}
+.pos input{flex:1;accent-color:var(--red);height:36px}
+.pos span{font-variant-numeric:tabular-nums;font-size:14px;white-space:nowrap;color:var(--mute)}
+.trk{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:6px 8px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.trk .tn{font-weight:600;overflow-wrap:anywhere}.trk .ti{font-size:13px;color:var(--mute);grid-column:1/-1;margin-top:-4px}
+.tb{min-width:44px;height:40px;padding:0 8px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 14px Inter,sans-serif;cursor:pointer}
+.tb.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tb.mu.on{background:var(--amb);border-color:var(--amb);color:#fff}
+#songbox[hidden]{display:none}
+</style>
+<div class="wrap">
+<section class="card" aria-labelledby="h-song">
+  <div class="song-head">
+    <h2 id="h-song" style="font-size:20px">Begeleiding</h2>
+    <label class="btn filebtn">MIDI-bestand openen<input type="file" id="file" accept=".mid,.midi,audio/midi,audio/x-midi"></label>
+  </div>
+  <p class="small" id="songhint" style="margin:6px 0 0">Download een .mid-bestand (bijvoorbeeld van bitmidi.com of musescore.com) en open het hier. Demp een spoor om het zelf mee te spelen.</p>
+  <div id="songbox" hidden>
+    <div id="songname" style="margin-top:10px"></div>
+    <div class="pos"><span id="tcur">0:00</span><input type="range" id="seek" min="0" max="1000" value="0" aria-label="Positie in het nummer"><span id="tdur">0:00</span></div>
+    <div class="row" style="margin-top:6px">
+      <button class="btn" id="splay" style="background:var(--ink);color:var(--bg)">▶ Speel</button>
+      <button class="btn" id="sstop">■ Begin</button>
+      <label class="chk" style="display:flex;gap:8px;align-items:center;font-size:15px"><input type="checkbox" id="srep" style="width:22px;height:22px;accent-color:var(--red)">Herhalen</label>
+    </div>
+    <label style="display:block;margin-top:10px;font-size:13px;color:var(--mute)">Tempo: <span id="ratev">100%</span> <span id="bpmv"></span>
+      <input type="range" id="rate" min="40" max="150" step="5" value="100" style="width:100%;accent-color:var(--red);height:36px"></label>
+    <div id="tracks" style="margin-top:4px"></div>
+    <p class="small" style="margin:8px 0 0"><b>D</b> = dempen, <b>S</b> = solo, <b>FP</b> = speel dit spoor met de klank die op de FP-90 staat (kanaal 4). Looper en begeleiding spelen niet tegelijk.</p>
+  </div>
+</section>
 <p class="small" style="margin:12px 0 40px">Kanaal 4 speelt de klank die op de FP-90 zelf staat. Andere instrumenten komen uit de GM2-klanken van de piano. Je sessie blijft bewaard in deze browser.</p>
 </div>
 
@@ -167,7 +205,7 @@ function prog(l){const c=chOf(l)-1;
  if(l.inst==="drums"){send([0xB0|c,0,120]);send([0xB0|c,32,0]);send([0xC0|c,0])}
  else if(l.inst!=="piano"){send([0xB0|c,0,121]);send([0xB0|c,32,0]);send([0xC0|c,+l.inst])}
  send([0xB0|c,7,l.vol])}
-function silence(){for(let c=0;c<16;c++){send([0xB0|c,64,0]);send([0xB0|c,123,0])}}
+function silence(){const late=performance.now()+140;for(const ts of[0,late])for(let c=0;c<16;c++){send([0xB0|c,64,0],ts);send([0xB0|c,123,0],ts)}}
 function freeCh(){const used=layers.map(l=>l.ch);return POOL.find(c=>!used.includes(c))||16}
 // ---- scheduler ----
 function sendEv(l,e,ts){const c=chOf(l)-1;send([e[1]|c,e[2],e[3]],ts)}
@@ -325,6 +363,120 @@ $("connect").onclick=async()=>{
  catch(e){$("constat").textContent="MIDI geblokkeerd ("+e.name+")";$("led").className="led err"}};
 async function keepAwake(){try{if(navigator.wakeLock&&!wake){wake=await navigator.wakeLock.request("screen");wake.addEventListener("release",()=>wake=null)}}catch(e){}}
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&st!=="idle")keepAwake()});
+// ================= Begeleiding: MIDI-bestanden =================
+const GMN="Piano,Bright piano,E.grand,Honky-tonk,E-piano 1,E-piano 2,Klavecimbel,Clavinet,Celesta,Klokkenspel,Speeldoos,Vibrafoon,Marimba,Xylofoon,Buisklokken,Hakkebord,Orgel,Percussieorgel,Rockorgel,Kerkorgel,Harmonium,Accordeon,Mondharmonica,Bandoneon,Nylon gitaar,Staalsnarige gitaar,Jazzgitaar,Cleane gitaar,Gedempte gitaar,Overdrive gitaar,Distortion gitaar,Gitaarharmonischen,Akoestische bas,Fingerbas,Plectrumbas,Fretloze bas,Slapbas 1,Slapbas 2,Synthbas 1,Synthbas 2,Viool,Altviool,Cello,Contrabas,Tremolo strijkers,Pizzicato,Harp,Pauken,Strijkers,Strijkers 2,Synthstrijkers 1,Synthstrijkers 2,Koor aah,Stem ooh,Synthstem,Orkesthit,Trompet,Trombone,Tuba,Gedempte trompet,Hoorn,Koperblazers,Synthkoper 1,Synthkoper 2,Sopraansax,Altsax,Tenorsax,Baritonsax,Hobo,Engelse hoorn,Fagot,Klarinet,Piccolo,Fluit,Blokfluit,Panfluit,Fles,Shakuhachi,Fluitje,Ocarina,Lead blok,Lead zaag,Lead calliope,Lead chiff,Lead charang,Lead stem,Lead kwinten,Lead bas,Pad new age,Pad warm,Pad polysynth,Pad koor,Pad strijk,Pad metaal,Pad halo,Pad sweep,FX regen,FX soundtrack,FX kristal,FX sfeer,FX helder,FX goblin,FX echo,FX sci-fi,Sitar,Banjo,Shamisen,Koto,Kalimba,Doedelzak,Fiddle,Shanai,Belletjes,Agogo,Steeldrum,Houtblok,Taiko,Melodische tom,Synthdrum,Omgekeerd bekken,Gitaarfret,Adem,Branding,Vogels,Telefoon,Helikopter,Applaus,Schot".split(",");
+const SG={parts:[],ev:[],dur:0,bpm:120,name:"",playing:false,t0:0,ptr:0,rate:1,rep:false,pos:0};
+function parseMid(buf){
+ const v=new DataView(buf),u=new Uint8Array(buf);let p=0;
+ const str=n=>{let s="";for(let i=0;i<n;i++)s+=String.fromCharCode(u[p+i]);return s};
+ const vl=()=>{let n=0,b;do{b=u[p++];n=(n<<7)|(b&127)}while(b&128&&p<u.length);return n};
+ if(str(4)!=="MThd")throw new Error("Geen MIDI-bestand");
+ const hl=v.getUint32(4),ntr=v.getUint16(10),div=v.getUint16(12);p=8+hl;
+ if(div&0x8000)throw new Error("Dit tijdformaat (SMPTE) wordt niet ondersteund");
+ const raw=[],tempos=[],tnames={};
+ for(let t=0;t<ntr&&p+8<=u.length;t++){
+  if(str(4)!=="MTrk"){p+=8+v.getUint32(p+4);t--;if(p>=u.length)break;continue}
+  const len=v.getUint32(p+4);p+=8;const end=Math.min(u.length,p+len);let tick=0,rs=0,seq=0;
+  while(p<end){tick+=vl();let s=u[p];
+   if(s&0x80){p++;if(s<0xF0)rs=s}else s=rs;
+   if(s===0xFF){const ty=u[p++],l=vl();
+     if(ty===0x51&&l===3)tempos.push([tick,(u[p]<<16)|(u[p+1]<<8)|u[p+2]]);
+     if((ty===0x03||ty===0x04)&&!tnames[t]){let s2="";for(let i=0;i<l;i++)s2+=String.fromCharCode(u[p+i]);tnames[t]=s2.trim()}
+     p+=l}
+   else if(s===0xF0||s===0xF7){const l=vl();p+=l} // sysex bewust overslaan
+   else if(s>=0x80){const ty=s&0xF0,n=(ty===0xC0||ty===0xD0)?1:2;const a=u[p],b=n===2?u[p+1]:0;p+=n;
+     if(ty!==0xD0&&ty!==0xA0)raw.push([tick,t,seq++,s,a,b])}
+   else break}
+  p=end}
+ tempos.sort((a,b)=>a[0]-b[0]);if(!tempos.length||tempos[0][0]>0)tempos.unshift([0,500000]);
+ const toMs=tk=>{let ms=0,lt=0,us=tempos[0][1];for(const[tt,uu]of tempos){if(tt>=tk)break;ms+=(tt-lt)*us/div/1000;lt=tt;us=uu}return ms+(tk-lt)*us/div/1000};
+ raw.sort((a,b)=>a[0]-b[0]||a[1]-b[1]||a[2]-b[2]);
+ const byCh={};
+ for(const[tk,t,,s,a,b]of raw){const ch=s&15,ty=s&0xF0;const P=byCh[ch]||(byCh[ch]={ch,trk:t,ev:[],notes:0,prog:null});
+  if(ty===0x90&&b>0)P.notes++;if(ty===0xC0&&P.prog===null)P.prog=a;P.ev.push([toMs(tk),ty,a,b])}
+ const used=Object.keys(byCh).map(Number),perTrk={};for(const P of Object.values(byCh))if(P.notes)perTrk[P.trk]=(perTrk[P.trk]||0)+1;
+ const parts=Object.values(byCh).filter(P=>P.notes>0).map(P=>{
+  let out=P.ch;if(P.ch===3){out=[0,1,2,4,5,6,7,8,10,11,12,13,14,15].find(c=>!used.includes(c));if(out===undefined)out=3}
+  const inst=P.ch===9?"Drums":GMN[P.prog??0];const tn=perTrk[P.trk]===1?tnames[P.trk]:"";
+  return {ch:P.ch,out,ev:P.ev,notes:P.notes,inst,name:tn&&tn.length<40?tn:inst,mute:false,solo:false,fp:false}});
+ parts.sort((a,b)=>a.ch-b.ch);
+ const dur=raw.length?toMs(raw[raw.length-1][0])+400:0;
+ return {parts,dur,bpm:Math.round(60000000/tempos[0][1])}}
+function songLoad(buf,name){
+ const r=parseMid(buf);if(!r.parts.length)throw new Error("Geen noten gevonden in dit bestand");
+ songStop();Object.assign(SG,r,{name,pos:0,ptr:0});
+ SG.ev=[];SG.parts.forEach((P,i)=>P.ev.forEach(e=>SG.ev.push([e[0],i,e[1],e[2],e[3]])));
+ SG.ev.sort((a,b)=>a[0]-b[0]||(a[2]===0x80||(a[2]===0x90&&a[4]===0)?-1:1));
+ renderSong()}
+const pch=P=>P.fp?3:P.out;
+const audible=P=>SG.parts.some(x=>x.solo)?P.solo:!P.mute;
+function sendSong(i,ty,a,b,ts){const P=SG.parts[i],c=pch(P);
+ if(ty===0x90&&b>0&&!audible(P))return;
+ if(P.fp&&(ty===0xC0||(ty===0xB0&&(a===0||a===32))))return;
+ if(ty===0xB0&&a===0)b=c===9?120:121;
+ if(ty===0xC0||ty===0xE0)send([ty|c,a,b].slice(0,ty===0xC0?2:3),ts);else send([ty|c,a,b],ts)}
+function prime(pos){ // klanken en regelaars klaarzetten vanaf positie
+ SG.parts.forEach((P,i)=>{const c=pch(P);const last={};
+  for(const e of P.ev){if(e[0]>pos)break;if(e[1]===0xC0||e[1]===0xE0)last[e[1]]=e;else if(e[1]===0xB0&&e[2]!==0&&e[2]!==32&&e[2]<120)last["c"+e[2]]=e}
+  if(!P.fp){send([0xB0|c,0,c===9?120:121]);send([0xB0|c,32,0]);send([0xC0|c,last[0xC0]?last[0xC0][2]:(c===9?0:0)])}
+  send([0xE0|c,0,64]);
+  for(const k in last)if(k[0]==="c")sendSong(i,0xB0,last[k][2],last[k][3])})}
+function songSilence(){const chs=new Set(SG.parts.map(pch)),late=performance.now()+140;for(const ts of[0,late])for(const c of chs){send([0xB0|c,64,0],ts);send([0xB0|c,123,0],ts);send([0xE0|c,0,64],ts)}}
+function songPlay(){if(!out||!SG.parts.length){msgS(out?"":"Verbind eerst met de piano.");return}
+ if(st!=="idle")stop();
+ const now=performance.now();prime(SG.pos);
+ SG.t0=now+160-SG.pos/SG.rate;SG.ptr=SG.ev.findIndex(e=>e[0]>=SG.pos);if(SG.ptr<0)SG.ptr=SG.ev.length;
+ SG.playing=true;keepAwake();renderSong()}
+function songPause(){if(!SG.playing)return;SG.pos=Math.max(0,(performance.now()-SG.t0)*SG.rate);SG.playing=false;if(out&&out.clear)try{out.clear()}catch(e){}songSilence();renderSong()}
+function songStop(){songPause();SG.pos=0;SG.ptr=0;renderSong()}
+function songTick(){if(!SG.playing)return;const now=performance.now(),hz=now+120;
+ while(SG.ptr<SG.ev.length){const e=SG.ev[SG.ptr],a=SG.t0+e[0]/SG.rate;if(a>=hz)break;sendSong(e[1],e[2],e[3],e[4],Math.max(a,now));SG.ptr++}
+ if(SG.ptr>=SG.ev.length&&now>SG.t0+SG.dur/SG.rate){
+  if(SG.rep){songSilence();SG.pos=0;prime(0);SG.t0=now+80;SG.ptr=0}else{SG.playing=false;SG.pos=0;songSilence();renderSong()}}}
+setInterval(songTick,25);
+function setRate(r){if(SG.playing){const now=performance.now(),pos=(now-SG.t0)*SG.rate;SG.rate=r;SG.t0=now-pos/r}else SG.rate=r;
+ $("ratev").textContent=Math.round(r*100)+"%";$("bpmv").textContent=SG.bpm?`(≈ ${Math.round(SG.bpm*r)} bpm)`:""}
+function seekTo(ms){const was=SG.playing;if(was)songPause();SG.pos=Math.max(0,Math.min(ms,SG.dur));if(was)songPlay();else renderSong()}
+const fmt=ms=>{const s=Math.max(0,Math.round(ms/1000));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")};
+function msgS(t){$("songhint").textContent=t||"Download een .mid-bestand (bijvoorbeeld van bitmidi.com of musescore.com) en open het hier. Demp een spoor om het zelf mee te spelen."}
+function renderSong(){
+ $("songbox").hidden=!SG.parts.length;if(!SG.parts.length)return;
+ $("songname").textContent=SG.name;$("tdur").textContent=fmt(SG.dur);
+ $("splay").textContent=SG.playing?"⏸ Pauze":"▶ Speel";$("srep").checked=SG.rep;
+ $("tracks").innerHTML=SG.parts.map((P,i)=>`<div class="trk" data-i="${i}">
+  <div class="tn">${esc(P.name)}</div>
+  <button class="tb mu${P.mute?" on":""}" data-k="mute" aria-label="Dempen ${esc(P.name)}">D</button>
+  <button class="tb${P.solo?" on":""}" data-k="solo" aria-label="Solo ${esc(P.name)}">S</button>
+  <button class="tb${P.fp?" on":""}" data-k="fp" aria-label="FP-90-klank voor ${esc(P.name)}"${P.ch===9?" disabled":""}>FP</button>
+  <div class="ti">${esc(P.inst)} · ${P.notes} noten · kanaal ${P.ch+1}${pch(P)!==P.ch?" → "+(pch(P)+1):""}</div></div>`).join("")}
+function songAnim(){if(SG.parts.length){const pos=SG.playing?Math.min(SG.dur,(performance.now()-SG.t0)*SG.rate):SG.pos;
+ $("tcur").textContent=fmt(pos);if(!seeking)$("seek").value=SG.dur?Math.round(pos/SG.dur*1000):0}requestAnimationFrame(songAnim)}
+let seeking=false;requestAnimationFrame(songAnim);
+$("seek").addEventListener("pointerdown",()=>seeking=true);
+$("seek").addEventListener("change",e=>{seeking=false;seekTo(+e.target.value/1000*SG.dur)});
+$("splay").onclick=()=>SG.playing?songPause():songPlay();
+$("sstop").onclick=songStop;
+$("srep").onchange=e=>SG.rep=e.target.checked;
+$("rate").oninput=e=>setRate(+e.target.value/100);
+$("tracks").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const i=+b.closest(".trk").dataset.i,P=SG.parts[i],k=b.dataset.k;
+ if(k==="fp"&&SG.playing){const c=pch(P);send([0xB0|c,123,0]);send([0xB0|c,64,0])}
+ P[k]=!P[k];
+ if(SG.playing){if(k==="fp")prime((performance.now()-SG.t0)*SG.rate);
+  for(const x of SG.parts)if(!audible(x)){send([0xB0|pch(x),123,0]);send([0xB0|pch(x),64,0])}}
+ renderSong()});
+$("file").onchange=async e=>{const f=e.target.files[0];if(!f)return;
+ try{const buf=await f.arrayBuffer();songLoad(buf,f.name.replace(/\.midi?$/i,""));msgS("");
+  try{if(buf.byteLength<600000){let s="";const u=new Uint8Array(buf);for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));localStorage.setItem("fp90song",JSON.stringify({name:SG.name,b64:btoa(s)}))}}catch(x){}}
+ catch(err){msgS("Kon dit bestand niet lezen: "+err.message)}
+ e.target.value=""};
+function songRestore(){try{const d=JSON.parse(localStorage.getItem("fp90song")||"null");if(!d)return;const s=atob(d.b64),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);songLoad(u.buffer,d.name)}catch(e){}}
+// looper en begeleiding niet tegelijk
+const _cmd=command;command=function(){if(SG.playing)songPause();_cmd()};
+$("cmd").onclick=()=>command();
+const _play=play;play=function(x){if(SG.playing)songPause();_play(x)};
+$("play").onclick=()=>{if(st==="idle")play()};
+setRate(1);songRestore();
+window.__song={SG,parseMid,songLoad,songPlay,songPause,seekTo,setRate};
 load();applySet();bindSet();render();
 window.__looper={S,get layers(){return layers},set layers(v){layers=v},get st(){return st},finalize,quantize,exportMid,onMsg,command,get inbuf(){return inbuf},set out(v){out=v},setT0:(t,c)=>{t0=t;recCycle=c},setSt:s=>st=s,setPend:p=>pend=p};
 }
