@@ -150,7 +150,7 @@ details summary{cursor:pointer;font-weight:600;min-height:32px}
 .pos input{flex:1;accent-color:var(--red);height:36px}
 .pos span{font-variant-numeric:tabular-nums;font-size:14px;white-space:nowrap;color:var(--mute)}
 .trk{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:6px 8px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
-.trk .tn{font-weight:600;overflow-wrap:anywhere}.trk .ti{font-size:13px;color:var(--mute);grid-column:1/-1;margin-top:-4px}
+.trk .tn{font-weight:600;overflow-wrap:anywhere}.trk .ti{font-size:13px;color:var(--mute);grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}.trk .ti select{flex:1 1 200px;min-height:40px;font-size:15px}
 .tb{min-width:44px;height:40px;padding:0 8px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 14px Inter,sans-serif;cursor:pointer}
 .tb.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .tb.mu.on{background:var(--amb);border-color:var(--amb);color:#fff}
@@ -398,7 +398,7 @@ function parseMid(buf){
  const parts=Object.values(byCh).filter(P=>P.notes>0).map(P=>{
   let out=P.ch;if(P.ch===3){out=[0,1,2,4,5,6,7,8,10,11,12,13,14,15].find(c=>!used.includes(c));if(out===undefined)out=3}
   const inst=P.ch===9?"Drums":GMN[P.prog??0];const tn=perTrk[P.trk]===1?tnames[P.trk]:"";
-  return {ch:P.ch,out,ev:P.ev,notes:P.notes,inst,name:tn&&tn.length<40?tn:inst,mute:false,solo:false,fp:false}});
+  return {ch:P.ch,out,ev:P.ev,notes:P.notes,inst,prog:P.prog??0,ovr:null,name:tn&&tn.length<40?tn:inst,mute:false,solo:false,fp:false}});
  parts.sort((a,b)=>a.ch-b.ch);
  const dur=raw.length?toMs(raw[raw.length-1][0])+400:0;
  return {parts,dur,bpm:Math.round(60000000/tempos[0][1])}}
@@ -413,12 +413,13 @@ const audible=P=>SG.parts.some(x=>x.solo)?P.solo:!P.mute;
 function sendSong(i,ty,a,b,ts){const P=SG.parts[i],c=pch(P);
  if(ty===0x90&&b>0&&!audible(P))return;
  if(P.fp&&(ty===0xC0||(ty===0xB0&&(a===0||a===32))))return;
+ if(P.ovr!==null&&ty===0xC0)return;
  if(ty===0xB0&&a===0)b=c===9?120:121;
  if(ty===0xC0||ty===0xE0)send([ty|c,a,b].slice(0,ty===0xC0?2:3),ts);else send([ty|c,a,b],ts)}
 function prime(pos){ // klanken en regelaars klaarzetten vanaf positie
  SG.parts.forEach((P,i)=>{const c=pch(P);const last={};
   for(const e of P.ev){if(e[0]>pos)break;if(e[1]===0xC0||e[1]===0xE0)last[e[1]]=e;else if(e[1]===0xB0&&e[2]!==0&&e[2]!==32&&e[2]<120)last["c"+e[2]]=e}
-  if(!P.fp){send([0xB0|c,0,c===9?120:121]);send([0xB0|c,32,0]);send([0xC0|c,last[0xC0]?last[0xC0][2]:(c===9?0:0)])}
+  if(!P.fp){send([0xB0|c,0,c===9?120:121]);send([0xB0|c,32,0]);send([0xC0|c,P.ovr!==null?P.ovr:last[0xC0]?last[0xC0][2]:0])}
   send([0xE0|c,0,64]);
   for(const k in last)if(k[0]==="c")sendSong(i,0xB0,last[k][2],last[k][3])})}
 function songSilence(){const chs=new Set(SG.parts.map(pch)),late=performance.now()+140;for(const ts of[0,late])for(const c of chs){send([0xB0|c,64,0],ts);send([0xB0|c,123,0],ts);send([0xE0|c,0,64],ts)}}
@@ -448,7 +449,7 @@ function renderSong(){
   <button class="tb mu${P.mute?" on":""}" data-k="mute" aria-label="Mute ${esc(P.name)}">M</button>
   <button class="tb${P.solo?" on":""}" data-k="solo" aria-label="Solo ${esc(P.name)}">S</button>
   <button class="tb${P.fp?" on":""}" data-k="fp" aria-label="FP-90-klank voor ${esc(P.name)}"${P.ch===9?" disabled":""}>FP</button>
-  <div class="ti">${esc(P.inst)} · ${P.notes} noten · kanaal ${P.ch+1}${pch(P)!==P.ch?" → "+(pch(P)+1):""}</div></div>`).join("")}
+  <div class="ti">${P.ch===9?"Drums":`<select data-k="ins" aria-label="Instrument ${esc(P.name)}"${P.fp?" disabled":""}>${GMN.map((g,k)=>`<option value="${k}"${k===(P.ovr??P.prog)?" selected":""}>${k+1}. ${esc(g)}${k===P.prog&&P.ovr!==null?" (origineel)":""}</option>`).join("")}</select>`}<span>${P.fp?"FP-90-klank · ":""}${P.notes} noten · kanaal ${P.ch+1}${pch(P)!==P.ch?" → "+(pch(P)+1):""}</div></div>`).join("")}
 function songAnim(){if(SG.parts.length){const pos=SG.playing?Math.min(SG.dur,(performance.now()-SG.t0)*SG.rate):SG.pos;
  $("tcur").textContent=fmt(pos);if(!seeking)$("seek").value=SG.dur?Math.round(pos/SG.dur*1000):0}requestAnimationFrame(songAnim)}
 let seeking=false;requestAnimationFrame(songAnim);
@@ -460,12 +461,19 @@ $("srep").onchange=e=>SG.rep=e.target.checked;
 $("rate").oninput=e=>setRate(+e.target.value/100);
 $("tracks").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const i=+b.closest(".trk").dataset.i,P=SG.parts[i],k=b.dataset.k;
  if(k==="fp"&&SG.playing){const c=pch(P);send([0xB0|c,123,0]);send([0xB0|c,64,0])}
- P[k]=!P[k];
+ P[k]=!P[k];saveCfg();
  if(SG.playing){if(k==="fp")prime((performance.now()-SG.t0)*SG.rate);
   for(const x of SG.parts)if(!audible(x)){send([0xB0|pch(x),123,0]);send([0xB0|pch(x),64,0])}}
  renderSong()});
+$("tracks").addEventListener("change",e=>{const t=e.target;if(t.dataset.k!=="ins")return;const P=SG.parts[+t.closest(".trk").dataset.i],v=+t.value;
+ P.ovr=v===P.prog?null:v;P.inst=GMN[v];
+ if(!P.fp){const c=pch(P);send([0xB0|c,0,121]);send([0xB0|c,32,0]);send([0xC0|c,v])}
+ saveCfg();renderSong()});
+function saveCfg(){try{localStorage.setItem("fp90songcfg",JSON.stringify({name:SG.name,p:SG.parts.map(P=>[P.ovr,P.mute,P.solo,P.fp])}))}catch(e){}}
+function loadCfg(){try{const d=JSON.parse(localStorage.getItem("fp90songcfg")||"null");if(!d||d.name!==SG.name||d.p.length!==SG.parts.length)return;
+ SG.parts.forEach((P,i)=>{const[o,m,so,f]=d.p[i];P.ovr=o;P.mute=m;P.solo=so;P.fp=f;if(o!==null&&P.ch!==9)P.inst=GMN[o]});renderSong()}catch(e){}}
 $("file").onchange=async e=>{const f=e.target.files[0];if(!f)return;
- try{const buf=await f.arrayBuffer();songLoad(buf,f.name.replace(/\.midi?$/i,""));msgS("");
+ try{const buf=await f.arrayBuffer();songLoad(buf,f.name.replace(/\.midi?$/i,""));msgS("");saveCfg();
   try{if(buf.byteLength<600000){let s="";const u=new Uint8Array(buf);for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));localStorage.setItem("fp90song",JSON.stringify({name:SG.name,b64:btoa(s)}))}}catch(x){}}
  catch(err){msgS("Kon dit bestand niet lezen: "+err.message)}
  e.target.value=""};
@@ -475,7 +483,7 @@ const _cmd=command;command=function(){if(SG.playing)songPause();_cmd()};
 $("cmd").onclick=()=>command();
 const _play=play;play=function(x){if(SG.playing)songPause();_play(x)};
 $("play").onclick=()=>{if(st==="idle")play()};
-setRate(1);songRestore();
+setRate(1);songRestore();loadCfg();
 window.__song={SG,parseMid,songLoad,songPlay,songPause,seekTo,setRate};
 load();applySet();bindSet();render();
 window.__looper={S,get layers(){return layers},set layers(v){layers=v},get st(){return st},finalize,quantize,exportMid,onMsg,command,get inbuf(){return inbuf},set out(v){out=v},setT0:(t,c)=>{t0=t;recCycle=c},setSt:s=>st=s,setPend:p=>pend=p};
