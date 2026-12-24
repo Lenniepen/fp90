@@ -192,6 +192,7 @@ const INST=[
  ["65","Altsax"],["73","Fluit"],["88","Synth pad"],["9","Klokkenspel"]];
 const iname=k=>(INST.find(i=>i[0]===k)||["","?"])[1];
 const POOL=[1,2,3,5,6,7,8,9,11,12,13,14,15,16];
+const LA=()=>document.hidden?1500:120; // vooruit plannen; op de achtergrond ruimer
 const W=150; // ms: noten net vóór de tel horen nog bij de opname
 // ---- state ----
 let access=null,out=null,layers=[],nextId=1;
@@ -205,7 +206,7 @@ function prog(l){const c=chOf(l)-1;
  if(l.inst==="drums"){send([0xB0|c,0,120]);send([0xB0|c,32,0]);send([0xC0|c,0])}
  else if(l.inst!=="piano"){send([0xB0|c,0,121]);send([0xB0|c,32,0]);send([0xC0|c,+l.inst])}
  send([0xB0|c,7,l.vol])}
-function silence(){const late=performance.now()+140;for(const ts of[0,late])for(let c=0;c<16;c++){send([0xB0|c,64,0],ts);send([0xB0|c,123,0],ts)}}
+function silence(){const n0=performance.now();for(const ts of[0,n0+140,n0+800,n0+1700])for(let c=0;c<16;c++){send([0xB0|c,64,0],ts);send([0xB0|c,123,0],ts)}}
 function freeCh(){const used=layers.map(l=>l.ch);return POOL.find(c=>!used.includes(c))||16}
 // ---- scheduler ----
 function sendEv(l,e,ts){const c=chOf(l)-1;send([e[1]|c,e[2],e[3]],ts)}
@@ -223,10 +224,9 @@ function tick(){
  const cur=Math.floor((now-t0)/L);
  if(st==="armed"&&cur>=recCycle)st="rec";
  if(st==="rec"&&now>=t0+recCycle*L+L-W+40)finalize();
- const to=now+120;
+ const to=now+LA();
  if(schedUntil<to){const from=Math.max(schedUntil,now-5);for(const l of layers)schedLayer(l,from,to);schedMetro(from,to);schedUntil=to}
 }
-setInterval(tick,25);
 // ---- recording ----
 function startFirst(){const now=performance.now();t0=now+250+4*beatMs();recCycle=0;st="countin";schedUntil=now;inbuf=[];
  layers.forEach(prog);if(S.next!=="piano")prog(pending());keepAwake()}
@@ -422,7 +422,7 @@ function prime(pos){ // klanken en regelaars klaarzetten vanaf positie
   if(!P.fp){send([0xB0|c,0,c===9?120:121]);send([0xB0|c,32,0]);send([0xC0|c,P.ovr!==null?P.ovr:last[0xC0]?last[0xC0][2]:0])}
   send([0xE0|c,0,64]);
   for(const k in last)if(k[0]==="c")sendSong(i,0xB0,last[k][2],last[k][3])})}
-function songSilence(){const chs=new Set(SG.parts.map(pch)),late=performance.now()+140;for(const ts of[0,late])for(const c of chs){send([0xB0|c,64,0],ts);send([0xB0|c,123,0],ts);send([0xE0|c,0,64],ts)}}
+function songSilence(){const chs=new Set(SG.parts.map(pch)),n0=performance.now();for(const ts of[0,n0+140,n0+800,n0+1700])for(const c of chs){send([0xB0|c,64,0],ts);send([0xB0|c,123,0],ts);send([0xE0|c,0,64],ts)}}
 function songPlay(){if(!out||!SG.parts.length){msgS(out?"":"Verbind eerst met de piano.");return}
  if(st!=="idle")stop();
  const now=performance.now();prime(SG.pos);
@@ -430,11 +430,10 @@ function songPlay(){if(!out||!SG.parts.length){msgS(out?"":"Verbind eerst met de
  SG.playing=true;keepAwake();renderSong()}
 function songPause(){if(!SG.playing)return;SG.pos=Math.max(0,(performance.now()-SG.t0)*SG.rate);SG.playing=false;if(out&&out.clear)try{out.clear()}catch(e){}songSilence();renderSong()}
 function songStop(){songPause();SG.pos=0;SG.ptr=0;renderSong()}
-function songTick(){if(!SG.playing)return;const now=performance.now(),hz=now+120;
+function songTick(){if(!SG.playing)return;const now=performance.now(),hz=now+LA();
  while(SG.ptr<SG.ev.length){const e=SG.ev[SG.ptr],a=SG.t0+e[0]/SG.rate;if(a>=hz)break;sendSong(e[1],e[2],e[3],e[4],Math.max(a,now));SG.ptr++}
  if(SG.ptr>=SG.ev.length&&now>SG.t0+SG.dur/SG.rate){
   if(SG.rep){songSilence();SG.pos=0;prime(0);SG.t0=now+80;SG.ptr=0}else{SG.playing=false;SG.pos=0;songSilence();renderSong()}}}
-setInterval(songTick,25);
 function setRate(r){if(SG.playing){const now=performance.now(),pos=(now-SG.t0)*SG.rate;SG.rate=r;SG.t0=now-pos/r}else SG.rate=r;
  $("ratev").textContent=Math.round(r*100)+"%";$("bpmv").textContent=SG.bpm?`(≈ ${Math.round(SG.bpm*r)} bpm)`:""}
 function seekTo(ms){const was=SG.playing;if(was)songPause();SG.pos=Math.max(0,Math.min(ms,SG.dur));if(was)songPlay();else renderSong()}
@@ -484,6 +483,28 @@ $("cmd").onclick=()=>command();
 const _play=play;play=function(x){if(SG.playing)songPause();_play(x)};
 $("play").onclick=()=>{if(st==="idle")play()};
 setRate(1);songRestore();loadCfg();
+// ---- doorspelen op de achtergrond ----
+// Chrome remt pagina's op de achtergrond af. Een timer in een worker plus een onhoorbaar
+// zacht geluidje (25 Hz, dat telefoonspeakers niet weergeven) houdt de pagina actief.
+let ka=null,kaIdle=0;
+function kaStart(){try{
+ if(!ka){const sr=8000,n=sr,b=new ArrayBuffer(44+n*2),v=new DataView(b),w=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};
+  w(0,"RIFF");v.setUint32(4,36+n*2,true);w(8,"WAVEfmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,"data");v.setUint32(40,n*2,true);
+  for(let i=0;i<n;i++)v.setInt16(44+i*2,Math.round(320*Math.sin(2*Math.PI*25*i/sr)),true);
+  ka=new Audio(URL.createObjectURL(new Blob([b],{type:"audio/wav"})));ka.loop=true;ka.volume=1}
+ if(ka.paused)ka.play().catch(()=>{});kaIdle=0;
+ if("mediaSession" in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:SG.playing?(SG.name||"Begeleiding"):"Looper",artist:"FP-90 Looper"});
+  navigator.mediaSession.playbackState="playing"}}catch(e){}}
+function kaCheck(){if(!ka||ka.paused)return;if(st==="idle"&&!SG.playing){if(++kaIdle>200){ka.pause();try{navigator.mediaSession.playbackState="paused"}catch(e){}}}else kaIdle=0}
+if("mediaSession" in navigator){try{
+ navigator.mediaSession.setActionHandler("play",()=>{if(SG.parts.length&&!layers.length)songPlay();else if(st==="idle"&&layers.length)play()});
+ navigator.mediaSession.setActionHandler("pause",()=>{if(SG.playing)songPause();if(st!=="idle")stop()});
+ navigator.mediaSession.setActionHandler("stop",()=>{if(SG.playing)songPause();if(st!=="idle")stop()})}catch(e){}}
+const _ka=keepAwake;keepAwake=function(){kaStart();return _ka()};
+function drive(){tick();songTick();kaCheck()}
+try{const wk=new Worker(URL.createObjectURL(new Blob(["setInterval(()=>postMessage(0),20)"],{type:"text/javascript"})));wk.onmessage=drive}
+catch(e){setInterval(drive,25)}
 window.__song={SG,parseMid,songLoad,songPlay,songPause,seekTo,setRate};
 load();applySet();bindSet();render();
 window.__looper={S,get layers(){return layers},set layers(v){layers=v},get st(){return st},finalize,quantize,exportMid,onMsg,command,get inbuf(){return inbuf},set out(v){out=v},setT0:(t,c)=>{t0=t;recCycle=c},setSt:s=>st=s,setPend:p=>pend=p};
